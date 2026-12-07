@@ -56,6 +56,10 @@ const defaultOther: Listing[] = [
   { ...products[4], name: "Gym Duffel", price: 130, owner: "Clara" },
 ];
 
+const getCurrentListingPrice = (listing: Listing) =>
+  products.find((product) => product.name === listing.name)?.price ??
+  listing.price;
+
 const navItems: { id: Page; label: string }[] = [
   { id: "home", label: "Home" },
   { id: "payment", label: "Payment" },
@@ -94,13 +98,19 @@ export default function Dashboard() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileThemeMenuOpen, setMobileThemeMenuOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeName>(persistedTheme);
-  const [user, setUser] = useState<{ name: string; email: string } | null>(
-    persistedDashboardState?.user || null,
-  );
+  const [user, setUser] = useState({
+    name: "Demo User",
+    email: "demo@swapzone.in",
+  });
+  // LOGIN PAGE COMMENTED OUT FOR PUBLIC DEMO - UNCOMMENT TO RE-ENABLE
+  /*
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  */
   const [balance, setBalance] = useState<number>(
-    persistedDashboardState?.balance ?? 5000,
+    persistedDashboardState?.user?.name === "Demo User"
+      ? persistedDashboardState.balance ?? 5000
+      : 5000,
   );
   const [query, setQuery] = useState("");
   const [myListings, setMyListings] = useState<Listing[]>(
@@ -116,7 +126,7 @@ export default function Dashboard() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [notice, setNotice] = useState("");
   const [shipping, setShipping] = useState({
-    name: user?.name || "",
+    name: user.name,
     address: "",
     city: "",
     pincode: "",
@@ -169,12 +179,6 @@ export default function Dashboard() {
     localStorage.setItem("swapzone-theme", theme);
   }, [theme]);
 
-  useEffect(() => {
-    if (user?.name) {
-      setShipping((current) => ({ ...current, name: user.name }));
-    }
-  }, [user?.name]);
-
   const showNotice = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2400);
@@ -192,6 +196,7 @@ export default function Dashboard() {
     [query],
   );
 
+  /*
   const login = (event: FormEvent) => {
     event.preventDefault();
     if (!email || password.length < 4)
@@ -199,6 +204,7 @@ export default function Dashboard() {
     setUser({ name: email.split("@")[0], email });
     showNotice("Welcome to SwapZone");
   };
+  */
   const applyCoupon = () => {
     if (!couponUnlocked)
       return showNotice("Complete your first trade to unlock a coupon");
@@ -258,19 +264,18 @@ export default function Dashboard() {
     }
   };
   const signOut = () => {
-    setUser(null);
-    showNotice("Signed out");
+    setUser({ name: "Demo User", email: "demo@swapzone.in" });
+    showNotice("Demo session remains active");
   };
 
+  /*
   if (!user)
     return (
       <main className="dashboard-shell">
         <section className="login-screen">
           <div className="dashboard-logo">
             <span className="brand-mark" aria-hidden="true" />
-            <b className="dashboard-wordmark">
-              Swap <i>&amp;</i> Save
-            </b>
+            <b className="dashboard-wordmark">SwapZone</b>
           </div>
           <div className="login-card">
             <p className="eyebrow">THE MARKETPLACE THAT MOVES</p>
@@ -315,6 +320,7 @@ export default function Dashboard() {
         </section>
       </main>
     );
+  */
 
   const renderPage = () => {
     if (page === "home")
@@ -690,7 +696,8 @@ export default function Dashboard() {
       const mine = myListings.find((item) => item.name === mineId);
       const other =
         otherListings.find((item) => item.name === otherId) || otherListings[0];
-      const difference = (other?.price || 0) - (mine?.price || 0);
+      const otherPrice = other ? getCurrentListingPrice(other) : 0;
+      const difference = otherPrice - (mine?.price || 0);
       return (
         <PageFrame
           title="Trade With Me"
@@ -724,13 +731,13 @@ export default function Dashboard() {
               <div>
                 <small>Your side</small>
                 <b>{mine?.name || "-"}</b>
-                <span>INR {mine?.price || 0}</span>
+                <span>INR {(mine?.price || 0).toLocaleString("en-IN")}</span>
               </div>
               <strong>-&gt;</strong>
               <div>
                 <small>Other side</small>
                 <b>{other?.name || "-"}</b>
-                <span>INR {other?.price || 0}</span>
+                <span>INR {otherPrice.toLocaleString("en-IN")}</span>
               </div>
             </div>
             <p className={`fair-status ${difference === 0 ? "good" : "ok"}`}>
