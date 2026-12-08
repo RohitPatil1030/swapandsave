@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { products, type Product } from "./marketplace-data";
+import ProductDetailPage from "./ProductDetailPage";
 import SwapScene from "./SwapScene";
 import SwapAI from "./SwapAI";
 
@@ -13,7 +14,8 @@ type Page =
   | "sell"
   | "twm"
   | "account"
-  | "deals";
+  | "deals"
+  | "product";
 type ThemeName =
   | "midnight"
   | "sunset"
@@ -264,6 +266,19 @@ export default function Dashboard() {
     });
     showNotice(`${product.name} added to cart`);
   };
+  const openProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setPage("product");
+  };
+  const buyNow = (product: Product) => {
+    setIsCartCheckout(false);
+    setPayment({
+      item: product.name,
+      amount: String(product.price),
+      method: "UPI",
+    });
+    setPage("payment");
+  };
   const updateCartQuantity = (productName: string, change: number) => {
     setCart((items) =>
       items
@@ -447,6 +462,36 @@ export default function Dashboard() {
   */
 
   const renderPage = () => {
+    if (page === "product") {
+      if (!selectedProduct)
+        return (
+          <PageFrame
+            title="Product not found"
+            subtitle="Choose a listing from the marketplace to see its details."
+          >
+            <button
+              className="dashboard-button"
+              type="button"
+              onClick={() => setPage("home")}
+            >
+              Back to marketplace
+            </button>
+          </PageFrame>
+        );
+
+      return (
+        <ProductDetailPage
+          product={selectedProduct}
+          onBack={() => {
+            setSelectedProduct(null);
+            setPage("home");
+          }}
+          onAddToCart={addToCart}
+          onBuyNow={buyNow}
+        />
+      );
+    }
+
     if (page === "home")
       return (
         <>
@@ -480,7 +525,7 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-          <SwapScene theme={theme} />
+          <SwapScene theme={theme} onProductSelect={openProduct} />
           <div className="dashboard-toolbar">
             <input
               value={query}
@@ -494,38 +539,37 @@ export default function Dashboard() {
               <article
                 className="dashboard-product"
                 key={item.name}
-                onClick={() => setSelectedProduct(item)}
-                style={{ cursor: "pointer" }}
               >
-                <img src={item.image} alt={item.name} />
+                <button
+                  className="dashboard-product-image-button"
+                  type="button"
+                  onClick={() => openProduct(item)}
+                  aria-label={`View ${item.name} details`}
+                >
+                  <img src={item.image} alt="" />
+                </button>
                 <div>
                   <small>{item.category}</small>
-                  <h3>{item.name}</h3>
+                  <button
+                    className="dashboard-product-title"
+                    type="button"
+                    onClick={() => openProduct(item)}
+                  >
+                    {item.name}
+                  </button>
                   <b>INR {item.price.toLocaleString("en-IN")}</b>
                   <div className="product-card-actions">
                     <button
                       className="dashboard-button small secondary"
                       type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        addToCart(item);
-                      }}
+                      onClick={() => addToCart(item)}
                     >
                       Add to cart
                     </button>
                     <button
                       className="dashboard-button small"
                       type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setIsCartCheckout(false);
-                        setPayment({
-                          item: item.name,
-                          amount: String(item.price),
-                          method: "UPI",
-                        });
-                        setPage("payment");
-                      }}
+                      onClick={() => buyNow(item)}
                     >
                       Buy
                     </button>
@@ -534,76 +578,6 @@ export default function Dashboard() {
               </article>
             ))}
           </div>
-          {selectedProduct && (
-            <div
-              className="product-detail-overlay"
-              onClick={() => setSelectedProduct(null)}
-            >
-              <div
-                className="product-detail-modal"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <button
-                  className="product-detail-close"
-                  aria-label="Close product details"
-                  onClick={() => setSelectedProduct(null)}
-                >
-                  Ã—
-                </button>
-                <div className="product-detail-image-wrap">
-                  <img src={selectedProduct.image} alt={selectedProduct.name} />
-                </div>
-                <div className="product-detail-content">
-                  <p className="eyebrow">{selectedProduct.category}</p>
-                  <h3>{selectedProduct.name}</h3>
-                  <p className="product-detail-meta">
-                    {selectedProduct.condition} Â· {selectedProduct.seller} Â·{" "}
-                    {selectedProduct.location}
-                  </p>
-                  <p className="product-detail-price">
-                    INR {selectedProduct.price.toLocaleString("en-IN")}
-                  </p>
-                  <p className="dashboard-muted">
-                    This product is ready for a quick checkout or an easy swap.
-                    Browse the details, compare the value, and move forward when
-                    you&apos;re ready.
-                  </p>
-                  <div className="product-detail-actions">
-                    <button
-                      className="dashboard-button secondary"
-                      onClick={() => {
-                        addToCart(selectedProduct);
-                        setSelectedProduct(null);
-                      }}
-                    >
-                      Add to cart
-                    </button>
-                    <button
-                      className="dashboard-button"
-                      onClick={() => {
-                        setIsCartCheckout(false);
-                        setPayment({
-                          item: selectedProduct.name,
-                          amount: String(selectedProduct.price),
-                          method: "UPI",
-                        });
-                        setSelectedProduct(null);
-                        setPage("payment");
-                      }}
-                    >
-                      Buy now <span>-&gt;</span>
-                    </button>
-                    <button
-                      className="dashboard-button secondary"
-                      onClick={() => setSelectedProduct(null)}
-                    >
-                      Close
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </>
       );
     if (page === "cart")
