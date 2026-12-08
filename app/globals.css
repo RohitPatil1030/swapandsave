@@ -2322,26 +2322,70 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media print {
-  body * {
-    visibility: hidden !important;
+  @page {
+    margin: 12mm;
   }
 
-  .invoice-card,
-  .invoice-card * {
-    visibility: visible !important;
+  html,
+  body {
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body > *:not(.dashboard-shell) {
+    display: none !important;
+  }
+
+  .dashboard-shell {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .dashboard-header,
+  .swapai-widget,
+  .dashboard-toast {
+    display: none !important;
+  }
+
+  .dashboard-content {
+    position: static !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    animation: none !important;
+    background: #fff !important;
+  }
+
+  .dashboard-content::before,
+  .dashboard-content > :not(.invoice-card) {
+    display: none !important;
   }
 
   .invoice-card {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    max-width: none;
-    border: 0;
+    position: relative !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
     background: #fff !important;
     box-shadow: none;
     color: #111 !important;
     print-color-adjust: exact;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .invoice-card :is(h2, b, span, p) {
