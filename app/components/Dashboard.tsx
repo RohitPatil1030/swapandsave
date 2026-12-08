@@ -7,6 +7,7 @@ import SwapAI from "./SwapAI";
 
 type Page =
   | "home"
+  | "cart"
   | "payment"
   | "history"
   | "sell"
@@ -33,6 +34,24 @@ type HistoryEntry = {
   description: string;
   amount: number;
   date: string;
+};
+type CartItem = { product: Product; quantity: number };
+type InvoiceItem = { name: string; quantity: number; unitPrice: number };
+type CompletedOrder = {
+  id: string;
+  date: string;
+  items: InvoiceItem[];
+  subtotal: number;
+  discount: number;
+  amount: number;
+  method: string;
+  shipping: {
+    name: string;
+    address: string;
+    city: string;
+    pincode: string;
+    mobile: string;
+  };
 };
 
 const themeOptions: { id: ThemeName; label: string }[] = [
@@ -62,6 +81,7 @@ const getCurrentListingPrice = (listing: Listing) =>
 
 const navItems: { id: Page; label: string }[] = [
   { id: "home", label: "Home" },
+  { id: "cart", label: "Cart" },
   { id: "payment", label: "Payment" },
   { id: "history", label: "History" },
   { id: "sell", label: "List My Product" },
@@ -122,6 +142,13 @@ export default function Dashboard() {
   const [history, setHistory] = useState<HistoryEntry[]>(
     persistedDashboardState?.history || [],
   );
+  const [cart, setCart] = useState<CartItem[]>(
+    persistedDashboardState?.cart || [],
+  );
+  const [completedOrder, setCompletedOrder] = useState<CompletedOrder | null>(
+    persistedDashboardState?.completedOrder || null,
+  );
+  const [isCartCheckout, setIsCartCheckout] = useState(false);
   const [kycVerified] = useState(Boolean(persistedDashboardState?.kycVerified));
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [notice, setNotice] = useState("");
@@ -148,6 +175,8 @@ export default function Dashboard() {
     amount: "",
     method: "UPI",
   });
+  const [addMoneyOpen, setAddMoneyOpen] = useState(false);
+  const [addMoneyAmount, setAddMoneyAmount] = useState("1000");
   const [mineId, setMineId] = useState("");
   const [otherId, setOtherId] = useState(defaultOther[0].name);
 
@@ -160,6 +189,8 @@ export default function Dashboard() {
         myListings,
         otherListings,
         history,
+        cart,
+        completedOrder,
         kycVerified,
         couponUnlocked,
       }),
@@ -170,6 +201,8 @@ export default function Dashboard() {
     myListings,
     otherListings,
     history,
+    cart,
+    completedOrder,
     kycVerified,
     couponUnlocked,
   ]);
@@ -195,6 +228,11 @@ export default function Dashboard() {
       ),
     [query],
   );
+  const cartTotal = cart.reduce(
+    (total, item) => total + item.product.price * item.quantity,
+    0,
+  );
+  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   /*
   const login = (event: FormEvent) => {
@@ -213,18 +251,104 @@ export default function Dashboard() {
     setCouponApplied(true);
     showNotice("Coupon applied: 10% off");
   };
+  const addToCart = (product: Product) => {
+    setCart((items) => {
+      const existing = items.find((item) => item.product.name === product.name);
+      return existing
+        ? items.map((item) =>
+            item.product.name === product.name
+              ? { ...item, quantity: item.quantity + 1 }
+              : item,
+          )
+        : [...items, { product, quantity: 1 }];
+    });
+    showNotice(`${product.name} added to cart`);
+  };
+  const updateCartQuantity = (productName: string, change: number) => {
+    setCart((items) =>
+      items
+        .map((item) =>
+          item.product.name === productName
+            ? { ...item, quantity: item.quantity + change }
+            : item,
+        )
+        .filter((item) => item.quantity > 0),
+    );
+  };
+  const checkoutCart = () => {
+    if (cart.length === 0) return showNotice("Your cart is empty");
+    setIsCartCheckout(true);
+    setPayment({
+      item: cart.map((item) => item.product.name).join(", "),
+      amount: String(cartTotal),
+      method: "UPI",
+    });
+    setCouponApplied(false);
+    setPage("payment");
+  };
+  const addDemoMoney = (event: FormEvent) => {
+    event.preventDefault();
+    const amount = Number(addMoneyAmount);
+    if (!Number.isFinite(amount) || amount < 1)
+      return showNotice("Enter a valid amount to add");
+    setBalance((value) => value + amount);
+    addHistory({
+      type: "demo top-up",
+      description: "Demo balance added. No real money was processed.",
+      amount,
+    });
+    setAddMoneyOpen(false);
+    setAddMoneyAmount("1000");
+    showNotice("Demo balance updated");
+  };
   const makePayment = (event: FormEvent) => {
     event.preventDefault();
     const amount = Number(payment.amount);
-    const finalAmount = couponApplied ? Math.round(amount * 0.9) : amount;
-    if (!payment.item || amount < 1 || finalAmount > balance)
+    const items: InvoiceItem[] = isCartCheckout
+      ? cart.map(({ product, quantity }) => ({
+          name: product.name,
+          quantity,
+          unitPrice: product.price,
+        }))
+      : [{ name: payment.item, quantity: 1, unitPrice: amount }];
+    const subtotal = items.reduce(
+      (total, item) => total + item.unitPrice * item.quantity,
+      0,
+    );
+    const finalAmount = couponApplied ? Math.round(subtotal * 0.9) : subtotal;
+    if (
+      items.length === 0 ||
+      (!isCartCheckout && !payment.item) ||
+      !Number.isFinite(amount) ||
+      subtotal < 1 ||
+      finalAmount > balance
+    )
       return showNotice("Check the item and available balance");
     setBalance((value) => value - finalAmount);
     addHistory({
       type: "payment",
-      description: `Paid for ${payment.item} via ${payment.method}${couponApplied ? " with SAVE10" : ""}`,
+      description: `Paid for ${items.map((item) => item.name).join(", ")} via ${payment.method}${couponApplied ? " with SAVE10" : ""}`,
       amount: -finalAmount,
     });
+    const completedAt = new Date();
+    setCompletedOrder({
+      id: `SZ-${completedAt.getTime()}`,
+      date: completedAt.toLocaleString(),
+      items,
+      subtotal,
+      discount: subtotal - finalAmount,
+      amount: finalAmount,
+      method: payment.method,
+      shipping: {
+        name: shipping.name,
+        address: shipping.address,
+        city: shipping.city,
+        pincode: shipping.pincode,
+        mobile: shipping.mobile,
+      },
+    });
+    if (isCartCheckout) setCart([]);
+    setIsCartCheckout(false);
     setPayment({ item: "", amount: "", method: "UPI" });
     setCouponCode("");
     setCouponApplied(false);
@@ -335,15 +459,21 @@ export default function Dashboard() {
                 <em>a second life.</em>
               </h1>
               <p>
-                Discover products, swap listings, and pay securely with real
-                money.
+                Discover products, swap listings, and check out with your demo
+                balance.
               </p>
             </div>
             <div className="dashboard-kpis">
-              <div>
+              <button
+                className="balance-kpi"
+                type="button"
+                onClick={() => setAddMoneyOpen(true)}
+                aria-label={`Balance INR ${balance.toLocaleString("en-IN")}. Add demo money`}
+              >
                 <small>Balance</small>
                 <b>INR {balance.toLocaleString("en-IN")}</b>
-              </div>
+                <span>Add money</span>
+              </button>
               <div>
                 <small>Transactions</small>
                 <b>{history.length}</b>
@@ -372,20 +502,34 @@ export default function Dashboard() {
                   <small>{item.category}</small>
                   <h3>{item.name}</h3>
                   <b>INR {item.price.toLocaleString("en-IN")}</b>
-                  <button
-                    className="dashboard-button small"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setPayment({
-                        item: item.name,
-                        amount: String(item.price),
-                        method: "UPI",
-                      });
-                      setPage("payment");
-                    }}
-                  >
-                    Buy
-                  </button>
+                  <div className="product-card-actions">
+                    <button
+                      className="dashboard-button small secondary"
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        addToCart(item);
+                      }}
+                    >
+                      Add to cart
+                    </button>
+                    <button
+                      className="dashboard-button small"
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setIsCartCheckout(false);
+                        setPayment({
+                          item: item.name,
+                          amount: String(item.price),
+                          method: "UPI",
+                        });
+                        setPage("payment");
+                      }}
+                    >
+                      Buy
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -426,8 +570,18 @@ export default function Dashboard() {
                   </p>
                   <div className="product-detail-actions">
                     <button
+                      className="dashboard-button secondary"
+                      onClick={() => {
+                        addToCart(selectedProduct);
+                        setSelectedProduct(null);
+                      }}
+                    >
+                      Add to cart
+                    </button>
+                    <button
                       className="dashboard-button"
                       onClick={() => {
+                        setIsCartCheckout(false);
                         setPayment({
                           item: selectedProduct.name,
                           amount: String(selectedProduct.price),
@@ -452,12 +606,108 @@ export default function Dashboard() {
           )}
         </>
       );
+    if (page === "cart")
+      return (
+        <PageFrame
+          title="Your Cart"
+          subtitle="Review your items before checkout."
+        >
+          {cart.length === 0 ? (
+            <div className="dashboard-card cart-empty">
+              <h3>Your cart is empty</h3>
+              <p>Browse the marketplace and add items you like.</p>
+              <button
+                className="dashboard-button"
+                onClick={() => setPage("home")}
+              >
+                Continue shopping <span>-&gt;</span>
+              </button>
+            </div>
+          ) : (
+            <div className="cart-layout">
+              <div className="dashboard-card cart-items">
+                {cart.map(({ product, quantity }) => (
+                  <div className="cart-item" key={product.name}>
+                    <img src={product.image} alt="" />
+                    <div className="cart-item-info">
+                      <h3>{product.name}</h3>
+                      <span>
+                        INR {product.price.toLocaleString("en-IN")} each
+                      </span>
+                      <div className="cart-quantity">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${product.name} quantity`}
+                          onClick={() => updateCartQuantity(product.name, -1)}
+                        >
+                          −
+                        </button>
+                        <span>{quantity}</span>
+                        <button
+                          type="button"
+                          aria-label={`Increase ${product.name} quantity`}
+                          onClick={() => updateCartQuantity(product.name, 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div className="cart-item-total">
+                      <b>
+                        INR{" "}
+                        {(product.price * quantity).toLocaleString("en-IN")}
+                      </b>
+                      <button
+                        type="button"
+                        className="cart-remove"
+                        onClick={() =>
+                          setCart((items) =>
+                            items.filter(
+                              (item) => item.product.name !== product.name,
+                            ),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <aside className="dashboard-card cart-summary">
+                <h3>Order summary</h3>
+                <div>
+                  <span>Items ({cartCount})</span>
+                  <b>INR {cartTotal.toLocaleString("en-IN")}</b>
+                </div>
+                <div className="cart-grand-total">
+                  <span>Total</span>
+                  <b>INR {cartTotal.toLocaleString("en-IN")}</b>
+                </div>
+                <p>Demo checkout only. No real payment will be processed.</p>
+                <button className="dashboard-button" onClick={checkoutCart}>
+                  Continue to checkout <span>-&gt;</span>
+                </button>
+              </aside>
+            </div>
+          )}
+        </PageFrame>
+      );
     if (page === "payment")
       return (
         <PageFrame
           title="Payment"
-          subtitle="Complete a secure checkout. KYC is required."
+              subtitle="Complete a checkout with your demo balance."
         >
+          {isCartCheckout && (
+            <div className="dashboard-card checkout-summary">
+              <b>Cart checkout · {cartCount} item(s)</b>
+              <span>
+                Order total: INR {cartTotal.toLocaleString("en-IN")}
+              </span>
+              <small>Demo checkout only. No real payment will be processed.</small>
+            </div>
+          )}
           <form
             className="dashboard-card dashboard-form"
             onSubmit={makePayment}
@@ -535,6 +785,7 @@ export default function Dashboard() {
               Item name
               <input
                 value={payment.item}
+                readOnly={isCartCheckout}
                 onChange={(event) =>
                   setPayment({ ...payment, item: event.target.value })
                 }
@@ -548,6 +799,7 @@ export default function Dashboard() {
                 type="number"
                 min="1"
                 value={payment.amount}
+                readOnly={isCartCheckout}
                 onChange={(event) =>
                   setPayment({ ...payment, amount: event.target.value })
                 }
@@ -591,9 +843,99 @@ export default function Dashboard() {
               </select>
             </label>
             <button className="dashboard-button" type="submit">
-              Pay securely <span>-&gt;</span>
+              Complete demo order <span>-&gt;</span>
             </button>
           </form>
+          {completedOrder && (
+            <section className="dashboard-card invoice-card">
+              <div className="invoice-watermark" aria-hidden="true">
+                DEMO ONLY
+              </div>
+              <header className="invoice-header">
+                <div>
+                  <p className="eyebrow">SWAPZONE · DEMO INVOICE</p>
+                  <h2>Order complete</h2>
+                </div>
+                <span className="invoice-status">DEMO ONLY</span>
+              </header>
+              <p className="invoice-disclaimer">
+                This is for demo only. No real payment was processed.
+              </p>
+              <div className="invoice-meta">
+                <p>
+                  <span>Invoice</span>
+                  <b>{completedOrder.id}</b>
+                </p>
+                <p>
+                  <span>Date</span>
+                  <b>{completedOrder.date}</b>
+                </p>
+                <p>
+                  <span>Payment method</span>
+                  <b>{completedOrder.method} · Demo</b>
+                </p>
+              </div>
+              <div className="invoice-customer">
+                <b>Customer</b>
+                <span>{completedOrder.shipping.name}</span>
+                <span>
+                  {completedOrder.shipping.address}
+                  {completedOrder.shipping.city
+                    ? `, ${completedOrder.shipping.city}`
+                    : ""}
+                  {completedOrder.shipping.pincode
+                    ? ` ${completedOrder.shipping.pincode}`
+                    : ""}
+                </span>
+                <span>{completedOrder.shipping.mobile}</span>
+              </div>
+              <div className="invoice-table">
+                <div className="invoice-row invoice-table-heading">
+                  <span>Item</span>
+                  <span>Qty</span>
+                  <span>Unit price</span>
+                  <span>Total</span>
+                </div>
+                {completedOrder.items.map((item, index) => (
+                  <div
+                    className="invoice-row"
+                    key={`${completedOrder.id}-${index}`}
+                  >
+                    <span>{item.name}</span>
+                    <span>{item.quantity}</span>
+                    <span>INR {item.unitPrice.toLocaleString("en-IN")}</span>
+                    <span>
+                      INR{" "}
+                      {(item.unitPrice * item.quantity).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="invoice-total">
+                <span>Subtotal</span>
+                <b>INR {completedOrder.subtotal.toLocaleString("en-IN")}</b>
+              </div>
+              {completedOrder.discount > 0 && (
+                <div className="invoice-total invoice-discount">
+                  <span>SAVE10 discount</span>
+                  <b>
+                    − INR {completedOrder.discount.toLocaleString("en-IN")}
+                  </b>
+                </div>
+              )}
+              <div className="invoice-total">
+                <span>Amount paid · demo</span>
+                <b>INR {completedOrder.amount.toLocaleString("en-IN")}</b>
+              </div>
+              <button
+                className="dashboard-button invoice-print-button"
+                type="button"
+                onClick={() => window.print()}
+              >
+                Print demo invoice
+              </button>
+            </section>
+          )}
         </PageFrame>
       );
     if (page === "history")
@@ -908,7 +1250,9 @@ export default function Dashboard() {
                   setMobileThemeMenuOpen(false);
                 }}
               >
-                {item.label}
+                {item.id === "cart" && cartCount > 0
+                  ? `Cart (${cartCount})`
+                  : item.label}
               </button>
             ))}
           </nav>
@@ -930,6 +1274,50 @@ export default function Dashboard() {
       <section className="dashboard-content" data-page={page}>
         {renderPage()}
       </section>
+      {addMoneyOpen && (
+        <div
+          className="add-money-overlay"
+          onClick={() => setAddMoneyOpen(false)}
+        >
+          <section
+            className="dashboard-card add-money-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-money-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              className="add-money-close"
+              type="button"
+              aria-label="Close add money dialog"
+              onClick={() => setAddMoneyOpen(false)}
+            >
+              ×
+            </button>
+            <p className="eyebrow">DEMO BALANCE</p>
+            <h2 id="add-money-title">Add money</h2>
+            <p className="dashboard-muted">
+              This is a demo balance top-up. No real money is added or charged.
+            </p>
+            <form className="dashboard-form" onSubmit={addDemoMoney}>
+              <label>
+                Amount (INR)
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={addMoneyAmount}
+                  onChange={(event) => setAddMoneyAmount(event.target.value)}
+                  required
+                />
+              </label>
+              <button className="dashboard-button" type="submit">
+                Add demo money <span>-&gt;</span>
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
       <SwapAI onNavigate={setPage} />
       {notice && <div className="dashboard-toast">{notice}</div>}
     </main>

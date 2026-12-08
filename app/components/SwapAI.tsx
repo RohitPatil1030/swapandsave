@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 type Destination =
   | "home"
+  | "cart"
   | "payment"
   | "history"
   | "sell"
@@ -43,7 +44,25 @@ function answerQuestion(question: string): Answer {
       action: { label: "View deals", destination: "deals" },
     };
   }
-  if (/history|transaction|activity|receipt/.test(text)) {
+  if (/balance|add money|top.?up|wallet/.test(text)) {
+    return {
+      text: "On Home, click your balance to add demo money. It only changes your demo balance; no real funds are added or charged.",
+      action: { label: "Open Home", destination: "home" },
+    };
+  }
+  if (/cart|basket/.test(text)) {
+    return {
+      text: "Choose Add to cart on a product, then open Cart to review quantities and continue to demo checkout.",
+      action: { label: "Open Cart", destination: "cart" },
+    };
+  }
+  if (/invoice|receipt/.test(text)) {
+    return {
+      text: "After completing a demo order, its invoice appears on Payment. It is marked DEMO ONLY and can be printed.",
+      action: { label: "Open Payment", destination: "payment" },
+    };
+  }
+  if (/history|transaction|activity/.test(text)) {
     return {
       text: "Open History to review your recorded payments, listings, and trades.",
       action: { label: "Open History", destination: "history" },
@@ -57,7 +76,7 @@ function answerQuestion(question: string): Answer {
   }
   if (/payment|checkout|buy|purchase|pay/.test(text)) {
     return {
-      text: "To check out, open Payment, enter the item, amount, and delivery details, then choose a payment method. This site is currently running in demo mode.",
+      text: "Add products to Cart and continue to checkout, or open Payment for a direct purchase. Orders use your demo balance; no real payment is processed.",
       action: { label: "Open Payment", destination: "payment" },
     };
   }
@@ -75,13 +94,13 @@ function answerQuestion(question: string): Answer {
   }
   if (/what is swapzone|about|website|how does .* work|what can i do/.test(text)) {
     return {
-      text: "SwapZone is a community marketplace for discovering products, listing items, arranging swaps, and managing checkout. Use the menu to move between those tools. Demo activity is stored in this browser.",
+      text: "SwapZone is a demo marketplace for discovering products, adding them to a cart, arranging swaps, and checking out with a demo balance. Use the menu to move between those tools.",
       action: { label: "Browse products", destination: "home" },
     };
   }
 
   return {
-    text: "I can help with listing products, making swaps, payments, themes, activity history, coupons, and your account. What would you like to do?",
+    text: "I can help with the cart, demo balance, checkout invoices, listings, swaps, themes, activity history, coupons, and your account. What would you like to do?",
   };
 }
 
